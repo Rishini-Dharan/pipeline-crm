@@ -1,0 +1,23 @@
+# Render Blueprint - one-click deploy path (dashboard: New + -> Blueprint, pick this repo).
+# The API-driven path (preferred) uses the same settings: Docker web service + free Postgres.
+services:
+  - type: web
+    name: pipeline-crm
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pipeline-db
+          property: connectionString
+
+databases:
+  - name: pipeline-db
+    plan: free
+    postgresVersion: "16"

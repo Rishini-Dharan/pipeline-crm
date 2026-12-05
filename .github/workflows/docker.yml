@@ -1,0 +1,32 @@
+name: docker
+
+# Builds the image on every push to main and publishes it to GHCR.
+# This doubles as CI (image must build) and as the fallback deploy artifact:
+# a Render/Fly "existing image" service can pull ghcr.io/rishini-dharan/pipeline-crm:latest.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/rishini-dharan/pipeline-crm:latest
+            ghcr.io/rishini-dharan/pipeline-crm:${{ github.sha }}

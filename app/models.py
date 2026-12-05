@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -29,6 +29,19 @@ class Stage(enum.Enum):
     negotiation = "negotiation"
     won = "won"
     lost = "lost"
+
+
+class Channel(enum.Enum):
+    dry_run = "dry_run"
+    webhook = "webhook"
+
+
+class JobStatus(enum.Enum):
+    pending = "pending"
+    sending = "sending"  # write-ahead intent recorded, delivery outcome unknown until resolved
+    sent = "sent"
+    dead_letter = "dead_letter"
+    needs_review = "needs_review"
 
 
 class Tenant(Base):
@@ -110,3 +123,44 @@ class Deal(Base):
     )
 
     contact: Mapped[Contact | None] = relationship(back_populates="deals")
+
+
+class FollowUpJob(Base):
+    """A scheduled follow-up delivery (M2 job queue, backed by Postgres itself).
+
+    Lifecycle: pending -> sending (write-ahead intent committed BEFORE any send)
+    -> sent | pending (retryable failure, backoff) | dead_letter (exhausted or
+    definitively rejected) | needs_review (outcome unknown: read timeout / 5xx /
+    crash after intent — never auto-resent, a human resolves it via the API).
+    """
+
+    __tablename__ = "follow_up_jobs"
+    # Retried create calls with the same Idempotency-Key return the original job.
+    # NULL keys stay distinct under SQL NULL semantics.
+    __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key", name="uq_job_tenant_idempotency"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    contact_id: Mapped[str | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    deal_id: Mapped[str | None] = mapped_column(ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    channel: Mapped[Channel] = mapped_column(Enum(Channel), nullable=False, default=Channel.dry_run)
+    template_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    recipient: Mapped[str] = mapped_column(String(500), nullable=False)
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[JobStatus] = mapped_column(Enum(JobStatus), nullable=False, default=JobStatus.pending, index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    recipient_timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    defer_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    intent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dead_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

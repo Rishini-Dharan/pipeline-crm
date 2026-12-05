@@ -14,10 +14,37 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
 ## Status
 - [x] **M1** Auth (register/login/refresh), multi-tenancy + RBAC, contacts, deals
       (optimistic locking), members list/role-change, tests — **deployed** (above)
-- [ ] M2 Follow-up jobs (Redis queue, idempotency, dead-letter)
+- [x] **M2** Follow-up jobs (Postgres-backed queue: idempotency, retry taxonomy,
+      dead-letter, business-hours gate, needs-review resolution)
 - [ ] M3 Booking (timezone-aware, no double-booking)
 - [ ] M4 Signed webhooks with delivery log
 - [ ] M5 AI plug-in: lead scoring + inbox triage with human-review threshold
+
+## Follow-up jobs (M2)
+
+Jobs live in Postgres (`follow_up_jobs`); an in-process worker thread claims them
+with an atomic `pending -> sending` update, records write-ahead intent **before**
+sending, then classifies the outcome:
+
+- **sent** — delivered
+- **pending (retry)** — provably never landed (connect refused/DNS/connect timeout,
+  HTTP 429/503): exponential backoff with full jitter, up to `max_attempts`
+- **needs_review** — outcome unknown (read timeout, HTTP 5xx, worker crash after
+  intent): never auto-resent; a human resolves via `POST /follow-ups/{id}/resolve`
+- **dead_letter** — attempts exhausted or definitively rejected (4xx/invalid URL)
+
+Business-hours gate: jobs only send Mon-Fri 09:00-17:00 in the recipient's timezone
+(IANA name or fixed offset like `+05:30`); outside hours they defer (`defer_count`)
+without burning an attempt.
+
+```bash
+# create (replay-safe with Idempotency-Key)
+curl -s -X POST localhost:8000/follow-ups -H "Authorization: Bearer <t>" -H "X-Tenant-ID: <tenant>" \
+  -H "Idempotency-Key: lead-42-welcome" -H 'Content-Type: application/json' \
+  -d '{"template_key":"welcome","recipient":"lead@example.com","recipient_timezone":"Asia/Kolkata"}'
+# process due jobs now (worker also polls when JOBS_ENABLED=true, as in the Docker image)
+curl -s -X POST localhost:8000/follow-ups/run-due -H "Authorization: Bearer <t>" -H "X-Tenant-ID: <tenant>" -H 'Content-Type: application/json' -d '{}'
+```
 
 ## Quick start (local, no Docker needed)
 

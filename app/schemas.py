@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import Role, Stage
+from typing import Literal
+
+from app.models import Channel, JobStatus, Role, Stage
 
 
 class OrmModel(BaseModel):
@@ -135,3 +137,63 @@ class DealOut(OrmModel):
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+# --- follow-up jobs (M2) -----------------------------------------------------
+
+class FollowUpCreate(BaseModel):
+    channel: Channel = Channel.dry_run
+    template_key: str = Field(min_length=1, max_length=100)
+    recipient: str = Field(min_length=1, max_length=500)
+    payload: dict | None = None
+    contact_id: str | None = None
+    deal_id: str | None = None
+    scheduled_at: datetime | None = None
+    # IANA name ("Asia/Kolkata"), "UTC", or fixed offset ("+05:30", "-05:00").
+    recipient_timezone: str = Field(default="UTC", max_length=64)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+
+
+class FollowUpOut(OrmModel):
+    id: str
+    tenant_id: str
+    contact_id: str | None
+    deal_id: str | None
+    channel: Channel
+    template_key: str
+    recipient: str
+    payload: dict | None
+    status: JobStatus
+    idempotency_key: str | None
+    recipient_timezone: str
+    scheduled_at: datetime
+    next_attempt_at: datetime
+    attempts: int
+    max_attempts: int
+    defer_count: int
+    last_error: str | None
+    intent_at: datetime | None
+    sent_at: datetime | None
+    dead_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResolveRequest(BaseModel):
+    outcome: Literal["sent", "unsent"]
+
+
+class RunDueRequest(BaseModel):
+    # Ops/testing override: evaluate due-ness and business hours as of this instant
+    # instead of wall-clock now. Admin-only endpoint.
+    now: datetime | None = None
+
+
+class RunDueResponse(BaseModel):
+    processed: int
+    sent: int
+    retried: int
+    dead_letter: int
+    needs_review: int
+    deferred: int
+    recovered: int

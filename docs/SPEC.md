@@ -23,9 +23,17 @@ SDE-1 / AI-Engineer interview for 45 minutes — not another tutorial clone.
 - Tests: auth, cross-tenant isolation, contacts, deals. `pytest` green required.
 
 ## Later milestones (designed for, not built)
-- M2: background follow-up jobs (Redis queue) — retry only what provably never landed
-  (connect/DNS/429/5xx-class), dead-letter on exhaustion, idempotency keys, write-ahead
-  intent so a crash never double-sends. Business-hours + timezone gate.
+- M2 (done): background follow-up jobs on a **Postgres-backed queue** (atomic
+  conditional-UPDATE claim; chosen over Redis/Celery because the free-tier host has
+  no worker dyno — the worker is an in-process thread, race-safe via the claim, and
+  the adapter/engine split leaves a broker swap possible). Retry only what provably
+  never landed (connect/DNS/429/503); read-timeouts/5xx = outcome unknown →
+  `needs_review`, never auto-resent; definitive rejections and exhausted retries →
+  dead-letter. Write-ahead intent (attempt recorded before send) so a crash lands in
+  `needs_review` via the visibility-timeout sweep, never a silent duplicate.
+  Idempotency-Key on create replays the original job. Business-hours gate
+  (Mon-Fri 09:00-17:00 recipient-local; IANA or fixed-offset tz) defers without
+  burning an attempt. Human resolution endpoint for `needs_review` jobs.
 - M3: booking follow-up calls — timezone-aware slots, double-booking prevention via a
   DB exclusion/unique constraint, not app-level check-then-insert.
 - M4: outbound webhooks — HMAC-signed, delivery log, retry with backoff, replay.

@@ -10,6 +10,9 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
 - Hosted on Render (Docker web service + Postgres 16). Free-tier caveats: the service
   spins down when idle (first request after idle can take ~30-60s), and the free
   Postgres expires **2027-01-04** — upgrade or renew before then or data is lost.
+- Push-triggered auto-deploy is not wired up yet (`autoDeploy: yes`, but the Render
+  GitHub App isn't installed on this repo, so pushes don't fire deploys) — deploys
+  are triggered via the Render API for now.
 
 ## Status
 - [x] **M1** Auth (register/login/refresh), multi-tenancy + RBAC, contacts, deals

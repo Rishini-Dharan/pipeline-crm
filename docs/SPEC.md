@@ -51,8 +51,14 @@ SDE-1 / AI-Engineer interview for 45 minutes — not another tutorial clone.
   `needs_review`, 4xx → dead-letter); stable `Idempotency-Key`/delivery-id headers
   for receiver dedupe; admin replay for dead-letter/needs-review deliveries.
   Signing secret returned once at endpoint creation, never serialized afterwards.
-- M5 (AI plug-in): lead scoring rubric + inbox triage classifier with a human-review
-  threshold — explainable rules first, LLM only behind the same interface.
+- M5 (done, rules-first): lead scoring rubric (itemised points → hot/warm/cold bands,
+  near-boundary scores flagged `needs_review`; hot leads auto-create an M2 follow-up
+  job) and inbox triage classifier (weighted keywords + structural spam signals →
+  category + confidence; below 0.60 confidence goes to human review with a
+  reclassify endpoint; confident sales inquiries auto-create an M2 follow-up).
+  Both sit behind provider interfaces (`LeadScorer`/`TriageClassifier`) so an LLM
+  implementation can replace the rules without call-site changes; no LLM is faked —
+  there is no keyless LLM to call honestly in this deployment.
 - Frontend: minimal pipeline (kanban) view over this API. The backend is the deliverable.
 
 ## Non-goals

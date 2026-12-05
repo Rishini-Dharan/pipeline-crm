@@ -21,7 +21,7 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
 - [x] **M3** Booking (timezone-aware slots, DB-level double-booking guard,
       availability, M2 reminder jobs)
 - [x] **M4** Signed webhooks with delivery log (outbox, HMAC, retry/replay)
-- [ ] M5 AI plug-in: lead scoring + inbox triage with human-review threshold
+- [x] **M5** AI plug-in: explainable lead scoring + inbox triage (human-review thresholds)
 
 ## Follow-up jobs (M2)
 
@@ -98,6 +98,26 @@ def valid(secret: str, body: bytes, header: str, tolerance: int = 300) -> bool:
     expected = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, parts["v1"])
 ```
+
+## Lead scoring + inbox triage (M5)
+
+Rules-first, fully explainable (every point/keyword is stored on the row):
+
+- **Lead scoring** — `POST /lead-scores {contact_id}` runs the rubric (corporate
+  email, company, phone, budget/urgency/intent keywords in notes, deal history/value)
+  → 0-100 → `hot`/`warm`/`cold`, with itemised `reasons` + raw `signals`. Scores
+  within 5 points of a band boundary are flagged `needs_review` for a human
+  sign-off (`POST /lead-scores/{id}/review`). **Hot** leads automatically create an
+  M2 follow-up job.
+- **Inbox triage** — `POST /inbox/messages` classifies into
+  `sales_inquiry`/`support`/`billing`/`spam`/`other` with a confidence score.
+  Below **0.60** confidence the message goes to human review instead of being
+  auto-sorted (`POST /inbox/messages/{id}/review` can reclassify). Confident
+  sales inquiries auto-create an M2 follow-up job.
+
+Both sit behind provider interfaces (`LeadScorer` / `TriageClassifier` in
+`app/scoring.py` / `app/triage.py`) — an LLM implementation can replace the rules
+without touching call sites.
 
 ## Quick start (local, no Docker needed)
 

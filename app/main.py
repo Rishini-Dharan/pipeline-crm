@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.jobs.adapters import get_delivery_adapters
 from app.jobs.engine import worker_loop
-from app.routers import auth, bookings, contacts, deals, followups, members, webhooks
+from app.routers import auth, bookings, contacts, deals, followups, inbox, leads, members, webhooks
 
 
 @asynccontextmanager
@@ -33,7 +33,7 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Pipeline CRM", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="Pipeline CRM", version="0.5.0", lifespan=lifespan)
     app.include_router(auth.router)
     app.include_router(contacts.router)
     app.include_router(deals.router)
@@ -41,6 +41,8 @@ def create_app() -> FastAPI:
     app.include_router(followups.router)
     app.include_router(bookings.router)
     app.include_router(webhooks.router)
+    app.include_router(leads.router)
+    app.include_router(inbox.router)
 
     @app.get("/health", tags=["health"])
     def health():

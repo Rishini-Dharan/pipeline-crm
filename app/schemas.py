@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from typing import Literal
 
-from app.models import BookingStatus, Channel, DeliveryStatus, JobStatus, Role, Stage
+from app.models import Band, BookingStatus, Channel, DeliveryStatus, JobStatus, Role, Stage
 
 
 class OrmModel(BaseModel):
@@ -315,3 +315,56 @@ class DeliveryRunResponse(BaseModel):
     dead_letter: int
     needs_review: int
     recovered: int
+
+
+# --- AI plug-ins (M5): lead scoring + inbox triage --------------------------
+
+class LeadScoreCreate(BaseModel):
+    contact_id: str
+
+
+class LeadScoreOut(OrmModel):
+    id: str
+    tenant_id: str
+    contact_id: str
+    created_by: str
+    scorer: str
+    score: int
+    band: Band
+    reasons: list
+    signals: dict
+    needs_review: bool
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+
+
+class InboxMessageCreate(BaseModel):
+    body: str = Field(min_length=1)
+    subject: str | None = Field(default=None, max_length=500)
+    from_address: str | None = Field(default=None, max_length=320)
+    contact_id: str | None = None
+
+
+class InboxReviewRequest(BaseModel):
+    category_override: str | None = None
+
+
+class InboxMessageOut(OrmModel):
+    id: str
+    tenant_id: str
+    contact_id: str | None
+    created_by: str
+    from_address: str | None
+    subject: str | None
+    body: str
+    category: str
+    final_category: str | None
+    confidence: float
+    reasons: list
+    needs_review: bool
+    status: str
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

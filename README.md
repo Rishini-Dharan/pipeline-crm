@@ -19,7 +19,8 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
       (optimistic locking), members list/role-change, tests — **deployed** (above)
 - [x] **M2** Follow-up jobs (Postgres-backed queue: idempotency, retry taxonomy,
       dead-letter, business-hours gate, needs-review resolution)
-- [ ] M3 Booking (timezone-aware, no double-booking)
+- [x] **M3** Booking (timezone-aware slots, DB-level double-booking guard,
+      availability, M2 reminder jobs)
 - [ ] M4 Signed webhooks with delivery log
 - [ ] M5 AI plug-in: lead scoring + inbox triage with human-review threshold
 
@@ -48,6 +49,28 @@ curl -s -X POST localhost:8000/follow-ups -H "Authorization: Bearer <t>" -H "X-T
 # process due jobs now (worker also polls when JOBS_ENABLED=true, as in the Docker image)
 curl -s -X POST localhost:8000/follow-ups/run-due -H "Authorization: Bearer <t>" -H "X-Tenant-ID: <tenant>" -H 'Content-Type: application/json' -d '{}'
 ```
+
+## Bookings (M3)
+
+Hosts are tenant members; times are sent with offsets (or `Z`) and stored in UTC —
+`timezone` records the host's display zone. Double-booking is prevented **by the
+database**, not by check-then-insert in the app: Postgres gets an
+`EXCLUDE USING gist (host_user_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)
+WHERE status='booked'` constraint (installed by `install_booking_guards` in
+`app/db.py` at startup — same dev-convenience slot as `create_all`), SQLite gets an
+equivalent trigger. The router's overlap pre-check is only a fast path for a
+friendly 409; a lost race surfaces as `IntegrityError` → 409.
+
+```bash
+curl -s -X POST localhost:8000/bookings -H "Authorization: Bearer <t>" -H "X-Tenant-ID: <tenant>" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Discovery call","host_user_id":"<member_id>","start_at":"2026-12-07T09:00:00Z","end_at":"2026-12-07T09:30:00Z","timezone":"Asia/Kolkata"}'
+curl -s "localhost:8000/bookings/availability?host_user_id=<member_id>&date=2026-12-07&timezone=Asia/Kolkata" \
+  -H "Authorization: Bearer <t>" -H "X-Tenant-ID: <tenant>"
+```
+
+Creating a booking also creates an M2 reminder job (`booking_reminder`, 30 min
+before by default) that resyncs on reschedule and is deleted on cancel.
 
 ## Quick start (local, no Docker needed)
 

@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db import Base, get_db
+from app.db import Base, get_db, install_booking_guards
 from app.main import create_app
 
 
@@ -16,6 +16,7 @@ def client():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
+    install_booking_guards(engine)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
     def override_get_db():

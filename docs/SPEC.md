@@ -34,8 +34,14 @@ SDE-1 / AI-Engineer interview for 45 minutes — not another tutorial clone.
   Idempotency-Key on create replays the original job. Business-hours gate
   (Mon-Fri 09:00-17:00 recipient-local; IANA or fixed-offset tz) defers without
   burning an attempt. Human resolution endpoint for `needs_review` jobs.
-- M3: booking follow-up calls — timezone-aware slots, double-booking prevention via a
-  DB exclusion/unique constraint, not app-level check-then-insert.
+- M3 (done): booking follow-up calls — timezone-aware slots (IANA or fixed-offset tz,
+  all instants stored normalized to UTC), availability listing over the Mon-Fri
+  09:00-17:00 window, and double-booking prevention at the **database** level
+  (Postgres `EXCLUDE USING gist` on `(host, tstzrange)` for booked rows; equivalent
+  trigger on SQLite) with the app-level overlap check only as a fast-path 409.
+  Reschedule via PATCH with optimistic locking; cancel frees the slot. Each booking
+  creates an M2 reminder job (`booking_reminder`, start − `remind_before_minutes`)
+  that resyncs on reschedule and is deleted on cancel while still pending.
 - M4: outbound webhooks — HMAC-signed, delivery log, retry with backoff, replay.
 - M5 (AI plug-in): lead scoring rubric + inbox triage classifier with a human-review
   threshold — explainable rules first, LLM only behind the same interface.

@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -160,6 +160,48 @@ class FollowUpJob(Base):
     intent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dead_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class BookingStatus(enum.Enum):
+    booked = "booked"
+    cancelled = "cancelled"
+
+
+class Booking(Base):
+    """A follow-up call with a host (tenant member). Double-booking is prevented
+    by a database-level guard (see app/db.py:install_booking_guards), not by the
+    app-level pre-check in the router: Postgres EXCLUDE/GiST in prod, an
+    equivalent trigger on SQLite. All datetimes are stored normalized to UTC;
+    `timezone` records the host's display zone for rendering local times.
+    """
+
+    __tablename__ = "bookings"
+    __table_args__ = (Index("ix_booking_host_start", "host_user_id", "start_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    contact_id: Mapped[str | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    deal_id: Mapped[str | None] = mapped_column(ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+    reminder_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("follow_up_jobs.id", ondelete="SET NULL"), nullable=True
+    )
+    host_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
+    status: Mapped[BookingStatus] = mapped_column(
+        Enum(BookingStatus), nullable=False, default=BookingStatus.booked, index=True
+    )
+    remind_before_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    # Optimistic locking on PATCH/reschedule, same pattern as deals.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False

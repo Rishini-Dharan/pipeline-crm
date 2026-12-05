@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from typing import Literal
 
-from app.models import Channel, JobStatus, Role, Stage
+from app.models import BookingStatus, Channel, JobStatus, Role, Stage
 
 
 class OrmModel(BaseModel):
@@ -197,3 +197,61 @@ class RunDueResponse(BaseModel):
     needs_review: int
     deferred: int
     recovered: int
+
+
+# --- bookings (M3) -----------------------------------------------------------
+
+class BookingCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    host_user_id: str
+    start_at: datetime
+    end_at: datetime
+    timezone: str = Field(default="UTC", max_length=64)
+    contact_id: str | None = None
+    deal_id: str | None = None
+    notes: str | None = None
+    remind_before_minutes: int = Field(default=30, ge=0, le=10080)
+
+
+class BookingUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    notes: str | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    remind_before_minutes: int | None = Field(default=None, ge=0, le=10080)
+    # Required on every update: the version the client last saw (409 if stale).
+    version: int = Field(ge=1)
+
+
+class BookingOut(OrmModel):
+    id: str
+    tenant_id: str
+    contact_id: str | None
+    deal_id: str | None
+    reminder_job_id: str | None
+    host_user_id: str
+    title: str
+    notes: str | None
+    start_at: datetime
+    end_at: datetime
+    timezone: str
+    status: BookingStatus
+    remind_before_minutes: int
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class SlotOut(BaseModel):
+    start_at: datetime
+    end_at: datetime
+
+
+class AvailabilityOut(BaseModel):
+    host_user_id: str
+    date: str
+    timezone: str
+    slot_minutes: int
+    duration_minutes: int
+    slots: list[SlotOut]

@@ -7,6 +7,7 @@ from app.deps import TenantContext, get_tenant_context
 from app.models import Contact, Deal, Stage
 from app.pagination import paginate_query
 from app.schemas import DealCreate, DealOut, DealUpdate, Page
+from app.webhooks import emit_event
 
 router = APIRouter(prefix="/deals", tags=["deals"])
 
@@ -39,6 +40,8 @@ def create_deal(body: DealCreate, db: Session = Depends(get_db), ctx: TenantCont
         title=body.title, contact_id=body.contact_id, stage=body.stage, value_cents=body.value_cents,
     )
     db.add(deal)
+    db.flush()
+    emit_event(db, ctx.tenant_id, "deal.created", DealOut.model_validate(deal).model_dump(mode="json"))
     db.commit()
     db.refresh(deal)
     return deal
@@ -86,9 +89,15 @@ def update_deal(
     data.pop("version", None)
     if "contact_id" in data:
         _check_contact(db, ctx, data["contact_id"])
+    previous_stage = deal.stage
     for field, value in data.items():
         setattr(deal, field, value)
     deal.version += 1
+    if deal.stage != previous_stage:
+        emit_event(db, ctx.tenant_id, "deal.stage_changed", {
+            **DealOut.model_validate(deal).model_dump(mode="json"),
+            "previous_stage": previous_stage.value,
+        })
     db.commit()
     db.refresh(deal)
     return deal

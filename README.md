@@ -20,7 +20,7 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
       dead-letter, business-hours gate, needs-review resolution)
 - [x] **M3** Booking (timezone-aware slots, DB-level double-booking guard,
       availability, M2 reminder jobs)
-- [ ] M4 Signed webhooks with delivery log
+- [x] **M4** Signed webhooks with delivery log (outbox, HMAC, retry/replay)
 - [ ] M5 AI plug-in: lead scoring + inbox triage with human-review threshold
 
 ## Follow-up jobs (M2)
@@ -70,6 +70,34 @@ curl -s "localhost:8000/bookings/availability?host_user_id=<member_id>&date=2026
 
 Creating a booking also creates an M2 reminder job (`booking_reminder`, 30 min
 before by default) that resyncs on reschedule and is deleted on cancel.
+
+## Webhooks (M4)
+
+Register an endpoint (admin), subscribe it to events, and Pipeline POSTs signed
+JSON deliveries. Delivery rows are written in the **same transaction** as the
+domain change (transactional outbox), then sent by the worker (or
+`POST /webhooks/deliveries/run-due`) with the M2 retry taxonomy. Every attempt's
+outcome is logged on the delivery row (`status`, `attempts`, `response_code`,
+`last_error`); dead-letter/needs-review deliveries can be replayed by an admin.
+
+Headers on every delivery: `X-Pipeline-Signature: t=<ts>,v1=<hmac>`,
+`X-Pipeline-Event-Type`, `X-Pipeline-Delivery-Id`, and `Idempotency-Key`
+(= delivery id, stable across retries — dedupe on it). The signing secret is
+returned **once** at endpoint creation.
+
+Receiver verification (Python):
+
+```python
+import hashlib, hmac, time
+
+def valid(secret: str, body: bytes, header: str, tolerance: int = 300) -> bool:
+    parts = dict(p.strip().split("=", 1) for p in header.split(","))
+    ts = int(parts["t"])
+    if abs(time.time() - ts) > tolerance:
+        return False
+    expected = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts["v1"])
+```
 
 ## Quick start (local, no Docker needed)
 

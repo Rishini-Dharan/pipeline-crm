@@ -7,6 +7,7 @@ from app.deps import TenantContext, get_tenant_context
 from app.models import Contact
 from app.pagination import paginate_query
 from app.schemas import ContactCreate, ContactOut, ContactUpdate, Page
+from app.webhooks import emit_event
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
 
@@ -43,6 +44,8 @@ def create_contact(body: ContactCreate, db: Session = Depends(get_db), ctx: Tena
         name=body.name, email=email, phone=body.phone, company=body.company, notes=body.notes,
     )
     db.add(contact)
+    db.flush()
+    emit_event(db, ctx.tenant_id, "contact.created", ContactOut.model_validate(contact).model_dump(mode="json"))
     db.commit()
     db.refresh(contact)
     return contact

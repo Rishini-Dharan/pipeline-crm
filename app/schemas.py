@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from typing import Literal
 
-from app.models import BookingStatus, Channel, JobStatus, Role, Stage
+from app.models import BookingStatus, Channel, DeliveryStatus, JobStatus, Role, Stage
 
 
 class OrmModel(BaseModel):
@@ -255,3 +255,63 @@ class AvailabilityOut(BaseModel):
     slot_minutes: int
     duration_minutes: int
     slots: list[SlotOut]
+
+
+# --- webhooks (M4) -----------------------------------------------------------
+
+class WebhookEndpointCreate(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    events: list[str] = Field(min_length=1)
+    description: str | None = Field(default=None, max_length=300)
+
+
+class WebhookEndpointUpdate(BaseModel):
+    url: str | None = Field(default=None, min_length=1, max_length=2048)
+    events: list[str] | None = Field(default=None, min_length=1)
+    description: str | None = Field(default=None, max_length=300)
+    is_active: bool | None = None
+
+
+class WebhookEndpointOut(OrmModel):
+    id: str
+    tenant_id: str
+    url: str
+    description: str | None
+    events: list
+    is_active: bool
+    secret_hint: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class WebhookEndpointCreateResponse(WebhookEndpointOut):
+    # Shown exactly once, at creation. Never returned by any other route.
+    secret: str
+
+
+class WebhookDeliveryOut(OrmModel):
+    id: str
+    tenant_id: str
+    endpoint_id: str
+    event_type: str
+    payload: dict
+    status: DeliveryStatus
+    attempts: int
+    max_attempts: int
+    next_attempt_at: datetime
+    response_code: int | None
+    last_error: str | None
+    intent_at: datetime | None
+    delivered_at: datetime | None
+    dead_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DeliveryRunResponse(BaseModel):
+    processed: int
+    delivered: int
+    retried: int
+    dead_letter: int
+    needs_review: int
+    recovered: int

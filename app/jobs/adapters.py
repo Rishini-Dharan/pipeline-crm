@@ -16,10 +16,12 @@ from typing import Protocol
 
 
 class DeliveryError(Exception):
-    def __init__(self, message: str, *, retryable: bool = False, outcome_unknown: bool = False):
+    def __init__(self, message: str, *, retryable: bool = False, outcome_unknown: bool = False,
+                 response_code: int | None = None):
         super().__init__(message)
         self.retryable = retryable
         self.outcome_unknown = outcome_unknown
+        self.response_code = response_code
 
 
 class DeliveryAdapter(Protocol):

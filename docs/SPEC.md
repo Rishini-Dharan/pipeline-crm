@@ -42,7 +42,15 @@ SDE-1 / AI-Engineer interview for 45 minutes — not another tutorial clone.
   Reschedule via PATCH with optimistic locking; cancel frees the slot. Each booking
   creates an M2 reminder job (`booking_reminder`, start − `remind_before_minutes`)
   that resyncs on reschedule and is deleted on cancel while still pending.
-- M4: outbound webhooks — HMAC-signed, delivery log, retry with backoff, replay.
+- M4 (done): outbound webhooks — tenant endpoints subscribed to an event catalog
+  (`deal.created`, `deal.stage_changed`, `contact.created`, `booking.created`,
+  `booking.cancelled`, or `*`); deliveries are a transactional outbox (rows written
+  in the domain transaction) + delivery log in one; HMAC-SHA256 signature header
+  `t=...,v1=...` over `timestamp.body` with a receiver-side verifier; M2 retry
+  taxonomy (429/503/connect failures retry with backoff, read-timeouts/5xx →
+  `needs_review`, 4xx → dead-letter); stable `Idempotency-Key`/delivery-id headers
+  for receiver dedupe; admin replay for dead-letter/needs-review deliveries.
+  Signing secret returned once at endpoint creation, never serialized afterwards.
 - M5 (AI plug-in): lead scoring rubric + inbox triage classifier with a human-review
   threshold — explainable rules first, LLM only behind the same interface.
 - Frontend: minimal pipeline (kanban) view over this API. The backend is the deliverable.

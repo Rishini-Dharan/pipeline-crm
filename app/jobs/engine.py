@@ -224,11 +224,21 @@ def resolve_job(db: Session, job: FollowUpJob, outcome: str) -> FollowUpJob:
 
 
 def worker_loop(stop_event: threading.Event, session_factory, adapters: dict, settings) -> None:
+    # Lazy import: app.webhooks imports helpers from this module (acyclic via lazy here).
+    from app.webhooks import HttpWebhookSender, process_due_deliveries
+
+    webhook_sender = HttpWebhookSender()
     while not stop_event.is_set():
         try:
             with session_factory() as db:
                 process_due_jobs(
                     db, adapters,
+                    batch_size=settings.jobs_batch_size,
+                    retry_base_seconds=settings.retry_base_seconds,
+                    visibility_seconds=settings.jobs_visibility_seconds,
+                )
+                process_due_deliveries(
+                    db, webhook_sender,
                     batch_size=settings.jobs_batch_size,
                     retry_base_seconds=settings.retry_base_seconds,
                     visibility_seconds=settings.jobs_visibility_seconds,

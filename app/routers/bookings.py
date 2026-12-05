@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.pagination import paginate_query
 from app.schemas import AvailabilityOut, BookingCreate, BookingOut, BookingUpdate, Page, SlotOut
+from app.webhooks import emit_event
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -178,12 +179,13 @@ def create_booking(body: BookingCreate, db: Session = Depends(get_db), ctx: Tena
         remind_before_minutes=body.remind_before_minutes,
     )
     db.add(booking)
-    db.flush()
-    job = _new_reminder(db, ctx, booking)
-    if job is not None:
-        db.flush()
-        booking.reminder_job_id = job.id
     try:
+        db.flush()
+        job = _new_reminder(db, ctx, booking)
+        if job is not None:
+            db.flush()
+            booking.reminder_job_id = job.id
+        emit_event(db, ctx.tenant_id, "booking.created", BookingOut.model_validate(booking).model_dump(mode="json"))
         db.commit()
     except IntegrityError:
         # Lost the race: the DB guard (exclusion constraint / trigger) caught an
@@ -297,6 +299,7 @@ def cancel_booking(booking_id: str, db: Session = Depends(get_db), ctx: TenantCo
     booking.status = BookingStatus.cancelled
     booking.version += 1
     _delete_pending_reminder(db, booking)
+    emit_event(db, ctx.tenant_id, "booking.cancelled", BookingOut.model_validate(booking).model_dump(mode="json"))
     db.commit()
     db.refresh(booking)
     return booking

@@ -4,9 +4,16 @@ A multi-tenant CRM backend for small agencies — FastAPI + SQLAlchemy + Postgre
 (SQLite locally), built as an interview-grade portfolio project. Spec and rationale:
 [`docs/SPEC.md`](docs/SPEC.md).
 
+## Live
+
+- **API:** https://pipeline-crm-9fdy.onrender.com — `/health`, Swagger at `/docs`
+- Hosted on Render (Docker web service + Postgres 16). Free-tier caveats: the service
+  spins down when idle (first request after idle can take ~30-60s), and the free
+  Postgres expires **2027-01-04** — upgrade or renew before then or data is lost.
+
 ## Status
 - [x] **M1** Auth (register/login/refresh), multi-tenancy + RBAC, contacts, deals
-      (optimistic locking), members list/role-change, tests
+      (optimistic locking), members list/role-change, tests — **deployed** (above)
 - [ ] M2 Follow-up jobs (Redis queue, idempotency, dead-letter)
 - [ ] M3 Booking (timezone-aware, no double-booking)
 - [ ] M4 Signed webhooks with delivery log

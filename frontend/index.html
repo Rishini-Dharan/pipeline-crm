@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline — CRM Command Center</title>
+<meta name="description" content="Pipeline: multi-tenant CRM with deals kanban, booking guard, signed webhooks, lead scoring and inbox triage.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338E1FF'/%3E%3Cstop offset='.55' stop-color='%23B8F169'/%3E%3Cstop offset='1' stop-color='%23FF7A59'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 4 44 24 24 44 4 24Z' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Ccircle cx='24' cy='24' r='5' fill='%23B8F169'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app/styles.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span><span class="orb orb-d"></span>
+</div>
+<div class="grid-overlay" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<div id="loader" aria-hidden="true">
+  <div class="loader-logo"><span>P</span><span>I</span><span>P</span><span>E</span><span>L</span><span>I</span><span>N</span><span>E</span></div>
+  <div class="loader-bar"><i></i></div>
+</div>
+
+<!-- ============ AUTH ============ -->
+<section id="authScreen" class="auth-screen">
+  <div class="auth-brand">
+    <div class="logo-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38E1FF"/><stop offset=".55" stop-color="#B8F169"/><stop offset="1" stop-color="#FF7A59"/></linearGradient></defs><path d="M24 4 44 24 24 44 4 24Z" fill="none" stroke="url(#lg1)" stroke-width="3"/><circle cx="24" cy="24" r="5" fill="url(#lg1)"/></svg></div>
+    <h1 class="mega">Pipeline</h1>
+    <p class="auth-tag">Every deal, booking, webhook and lead —<br>one luminous command center.</p>
+    <ul class="auth-ticks">
+      <li>Kanban of deals with live stage moves</li>
+      <li>Bookings the database itself refuses to double-book</li>
+      <li>Signed webhooks, scored leads, triaged inbox</li>
+    </ul>
+    <div class="auth-stats">
+      <div><b data-count="84">0</b><span>tests green</span></div>
+      <div><b data-count="5">0</b><span>milestones live</span></div>
+      <div><b data-count="100">0</b><span>max lead score</span></div>
+    </div>
+  </div>
+
+  <div class="auth-card glass">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="login">Sign in</button>
+      <button type="button" class="tab" data-tab="register">Create agency</button>
+    </div>
+
+    <form id="loginForm" class="auth-form">
+      <label>Email<input name="email" type="email" required placeholder="you@agency.com" autocomplete="email"></label>
+      <label>Password<input name="password" type="password" required placeholder="••••••••" autocomplete="current-password"></label>
+      <button class="btn btn-primary magnetic" type="submit"><span>Enter Pipeline</span></button>
+    </form>
+
+    <form id="registerForm" class="auth-form hidden">
+      <label>Your name<input name="name" required placeholder="Rishini Dharan"></label>
+      <label>Work email<input name="email" type="email" required placeholder="you@agency.com" autocomplete="email"></label>
+      <label>Password (8+ chars)<input name="password" type="password" required minlength="8" placeholder="supersecret1" autocomplete="new-password"></label>
+      <label>Agency name<input name="tenant_name" required placeholder="Acme Agency"></label>
+      <button class="btn btn-primary magnetic" type="submit"><span>Create agency</span></button>
+    </form>
+
+    <button type="button" id="demoFill" class="btn btn-ghost">Fill demo details</button>
+    <details class="api-settings">
+      <summary>API address</summary>
+      <div class="row">
+        <input id="apiBaseInput" placeholder="https://pipeline-crm-9fdy.onrender.com">
+        <button type="button" id="apiBaseSave" class="btn btn-small">Save</button>
+      </div>
+      <p class="hint">Leave blank to use this site's own address. Set this when opening the page as a local file.</p>
+    </details>
+  </div>
+</section>
+
+<!-- ============ APP SHELL ============ -->
+<div id="appShell" class="app-shell hidden">
+  <aside class="sidebar glass">
+    <div class="side-logo">
+      <span class="logo-mark small" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 4 44 24 24 44 4 24Z" fill="none" stroke="url(#lg1)" stroke-width="3"/><circle cx="24" cy="24" r="5" fill="url(#lg1)"/></svg></span>
+      <div><b>Pipeline</b><small>CRM Command Center</small></div>
+    </div>
+    <nav class="side-nav" aria-label="Views">
+      <button class="nav-btn active" data-view="overview">◈ Overview</button>
+      <button class="nav-btn" data-view="pipeline">▦ Pipeline</button>
+      <button class="nav-btn" data-view="contacts">◎ Contacts</button>
+      <button class="nav-btn" data-view="bookings">◷ Bookings</button>
+      <button class="nav-btn" data-view="inbox">✉ Inbox <span id="inboxBadge" class="badge hidden">0</span></button>
+      <button class="nav-btn" data-view="jobs">⚡ Follow-ups</button>
+      <button class="nav-btn" data-view="webhooks">⌁ Webhooks</button>
+    </nav>
+    <div class="side-foot">
+      <details class="api-settings">
+        <summary>API address</summary>
+        <div class="row"><input id="apiBaseInput2" placeholder="Same origin"><button type="button" id="apiBaseSave2" class="btn btn-small">Save</button></div>
+      </details>
+      <div class="user-chip"><span id="userAvatar">•</span><div><b id="userName">—</b><small id="userEmail">—</small></div></div>
+      <button id="logoutBtn" class="btn btn-ghost btn-small">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar glass">
+      <div><h2 id="viewTitle">Overview</h2><p id="tenantChip" class="mono">—</p></div>
+      <div class="topbar-right">
+        <span id="healthDot" class="health-dot" title="API health"></span>
+        <span id="clock" class="mono">--:--:--</span>
+      </div>
+    </header>
+
+    <section id="view-overview" class="view">
+      <div id="kpiGrid" class="kpi-grid"></div>
+      <div class="grid-2">
+        <div class="panel glass tilt"><h3>Pipeline by stage</h3><div id="stageChart"></div></div>
+        <div class="panel glass tilt"><h3>AI insights</h3><div id="insightsPanel"><p class="muted">Score a contact or triage the inbox to light this up.</p></div></div>
+      </div>
+      <div class="panel glass"><h3>Latest deals</h3><div id="recentDeals"></div></div>
+    </section>
+
+    <section id="view-pipeline" class="view hidden">
+      <form id="dealForm" class="panel glass inline-form">
+        <input name="title" required placeholder="Deal title">
+        <input name="value_dollars" type="number" min="0" step="0.01" placeholder="Value $">
+        <select name="contact_id" id="dealContact"><option value="">No contact</option></select>
+        <select name="stage" id="dealStage"></select>
+        <button class="btn btn-primary magnetic" type="submit"><span>Add deal</span></button>
+      </form>
+      <div id="kanban" class="kanban"></div>
+    </section>
+
+    <section id="view-contacts" class="view hidden">
+      <form id="contactForm" class="panel glass inline-form">
+        <input name="name" required placeholder="Full name">
+        <input name="email" type="email" placeholder="email@company.com">
+        <input name="phone" placeholder="Phone">
+        <input name="company" placeholder="Company">
+        <input name="notes" placeholder="Notes (try: budget approved, urgent)">
+        <button class="btn btn-primary magnetic" type="submit"><span>Add contact</span></button>
+      </form>
+      <div class="panel glass">
+        <div class="panel-head"><h3>Contacts</h3><input id="contactSearch" type="search" placeholder="Search name, email, company…"></div>
+        <div id="contactsList"></div>
+      </div>
+    </section>
+
+    <section id="view-bookings" class="view hidden">
+      <div class="grid-2">
+        <form id="bookingForm" class="panel glass form-stack">
+          <h3>New booking</h3>
+          <label>Title<input name="title" required placeholder="Discovery call"></label>
+          <label>Host<select name="host_user_id" id="bookingHost" required></select></label>
+          <div class="row">
+            <label>Start<input name="start_at" type="datetime-local" required></label>
+            <label>End<input name="end_at" type="datetime-local" required></label>
+          </div>
+          <div class="row">
+            <label>Timezone<select name="timezone" id="bookingTz">
+              <option>UTC</option><option selected>Asia/Kolkata</option><option>America/New_York</option>
+              <option>Europe/London</option><option>Asia/Tokyo</option><option>Australia/Sydney</option>
+            </select></label>
+            <label>Remind before (min)<input name="remind_before_minutes" type="number" value="30" min="0" max="10080"></label>
+          </div>
+          <button class="btn btn-primary magnetic" type="submit"><span>Book call</span></button>
+          <p class="hint">Overlaps are refused by the database — try booking the same slot twice.</p>
+        </form>
+        <div class="panel glass">
+          <h3>Availability</h3>
+          <div class="row">
+            <label>Date<input id="availDate" type="date"></label>
+            <label>Host<select id="availHost"></select></label>
+            <button type="button" id="availBtn" class="btn magnetic"><span>Check slots</span></button>
+          </div>
+          <div id="availSlots" class="slots"><p class="muted">Pick a host and date — free slots light up here. Click one to fill the booking form.</p></div>
+        </div>
+      </div>
+      <div class="panel glass"><h3>Bookings</h3><div id="bookingsList"></div></div>
+    </section>
+
+    <section id="view-inbox" class="view hidden">
+      <form id="inboxForm" class="panel glass form-stack">
+        <h3>Simulate an incoming message</h3>
+        <div class="row">
+          <label>From<input name="from_address" placeholder="buyer@acme.com"></label>
+          <label>Subject<input name="subject" placeholder="Pricing and demo quote"></label>
+        </div>
+        <label>Message<textarea name="body" rows="3" required placeholder="Interested in your plans, please send pricing for a trial."></textarea></label>
+        <button class="btn btn-primary magnetic" type="submit"><span>Triage message</span></button>
+      </form>
+      <div class="panel glass"><h3>Inbox</h3><div id="inboxList"></div></div>
+    </section>
+
+    <section id="view-jobs" class="view hidden">
+      <div class="panel glass">
+        <div class="panel-head"><h3>Follow-up jobs</h3><button id="runDueBtn" class="btn btn-primary magnetic"><span>Run due jobs now</span></button></div>
+        <p class="hint">The worker also processes these every few seconds. Needs-review jobs wait here for a human: mark sent, or unsent to resend.</p>
+        <div id="followupsList"></div>
+      </div>
+    </section>
+
+    <section id="view-webhooks" class="view hidden">
+      <form id="endpointForm" class="panel glass form-stack">
+        <h3>New webhook endpoint</h3>
+        <div class="row">
+          <label>URL<input name="url" required placeholder="https://example.com/hook"></label>
+        </div>
+        <div id="eventChecks" class="checks"></div>
+        <button class="btn btn-primary magnetic" type="submit"><span>Create endpoint</span></button>
+        <p class="hint">The signing secret is shown exactly once after creation.</p>
+      </form>
+      <div class="panel glass"><h3>Endpoints</h3><div id="endpointsList"></div></div>
+      <div class="panel glass"><h3>Deliveries</h3><div id="deliveriesList"></div></div>
+    </section>
+  </main>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="/app/app.js"></script>
+</body>
+</html>
